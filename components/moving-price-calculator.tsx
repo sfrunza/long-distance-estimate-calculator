@@ -67,26 +67,51 @@ const MovingPriceCalculator = () => {
         },
       });
 
-      console.log(response.data);
-
       const data = response.data;
-      if (data.status !== 'OK' || data.rows[0].elements[0].status !== 'OK') {
-        throw new Error('Unable to calculate distance.');
+      console.log(data);
+
+      // Routes API returns distanceMeters (number) and duration (e.g. "1420s")
+      const distanceMeters =
+        typeof data.distanceMeters === 'number'
+          ? data.distanceMeters
+          : data.matrix?.[0]?.distanceMeters;
+
+      const rawDuration = data.duration ?? data.matrix?.[0]?.duration;
+      const durationSeconds =
+        typeof rawDuration === 'string'
+          ? parseFloat(rawDuration.replace(/s$/, ''))
+          : typeof rawDuration === 'number'
+          ? rawDuration
+          : NaN;
+
+      if (
+        typeof distanceMeters !== 'number' ||
+        Number.isNaN(distanceMeters) ||
+        Number.isNaN(durationSeconds)
+      ) {
+        throw new Error(
+          'Unable to calculate distance from Routes API response.'
+        );
       }
 
-      const distanceInMiles = data.rows[0].elements[0].distance.value / 1609.34;
-      const drivingTimeHours = data.rows[0].elements[0].duration.value / 3600;
+      const distanceInMiles = distanceMeters / 1609.344;
+      const drivingTimeHours = durationSeconds / 3600;
+
+      const distanceText =
+        data.distanceText ?? `${distanceInMiles.toFixed(1)} mi`;
+      const durationText =
+        data.durationText ?? `${Math.round(durationSeconds / 60)} mins`;
 
       setDistanceData({
-        distanceText: data.rows[0].elements[0].distance.text,
-        durationText: data.rows[0].elements[0].duration.text,
-        originAddress: data.origin_addresses[0],
-        destinationAddress: data.destination_addresses[0],
+        distanceText,
+        durationText,
+        originAddress: originZip.toString(),
+        destinationAddress: destinationZip.toString(),
       });
 
       const roundTripDrivingHours = drivingTimeHours * 2;
 
-      const movingLabor = Number(hourlyRate) * laborTime;
+      const movingLabor = Number(hourlyRate) * Number(laborTime);
       const drivingLabor = Number(hourlyRate) * roundTripDrivingHours;
       const fuelCost = distanceInMiles * 2 * Number(truckFuelCostPerMile);
 
@@ -95,9 +120,9 @@ const MovingPriceCalculator = () => {
       setTruckFuelCost(fuelCost);
 
       const rawCost =
-        movingLabor + drivingLabor + fuelCost + Number(lodgingCost);
-      const finalPriceLow = rawCost * (1 + Number(marginLow) / 100);
-      const finalPriceHigh = rawCost * (1 + Number(marginHigh) / 100);
+        movingLabor + drivingLabor + fuelCost + Number(lodgingCost || 0);
+      const finalPriceLow = rawCost * (1 + Number(marginLow || 0) / 100);
+      const finalPriceHigh = rawCost * (1 + Number(marginHigh || 0) / 100);
 
       setTotalPriceLow(Math.round(finalPriceLow));
       setTotalPriceHigh(Math.round(finalPriceHigh));
